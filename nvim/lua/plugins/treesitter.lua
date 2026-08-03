@@ -1,48 +1,57 @@
 return {
-	{
-		"nvim-treesitter/nvim-treesitter",
-		config = function()
-			require('nvim-treesitter.configs').setup {
-				-- A list of parser names, or "all" (the listed parsers MUST always be installed)
-				ensure_installed = { "c", "lua", "vim", "vimdoc", "query", "markdown", "markdown_inline"}, 
+	"nvim-treesitter/nvim-treesitter",
+	branch = "main",
+	lazy = false,
+	build = ":TSUpdate",
+	config = function()
+		local ts = require("nvim-treesitter")
 
-				-- Install parsers synchronously (only applied to `ensure_installed`)
-				sync_install = false,
+		ts.setup({
+			-- install_dir = vim.fn.stdpath("data") .. "/site",
+		})
 
-				-- Automatically install missing parsers when entering buffer
-				-- Recommendation: set to false if you don't have `tree-sitter` CLI installed locally
-				auto_install = true,
+		local parsers = {
+			"c",
+			"cpp",
+			"python",
+			"lua",
+			"luadoc",
+			"bash",
+			"make",
+			"cmake",
+			"yaml",
+			"json",
+			"toml",
+			"markdown",
+			"markdown_inline",
+			"diff",
+			"git_rebase",
+			"gitcommit",
+			"vim",
+			"vimdoc",
+			"devicetree",
+            "odin",
+		}
 
-				-- List of parsers to ignore installing (or "all")
-				ignore_install = { "javascript" },
+		-- only installs what's missing; no-op on subsequent starts
+		local installed = ts.get_installed()
+		local missing = vim.tbl_filter(function(p)
+			return not vim.tbl_contains(installed, p)
+		end, parsers)
+		if #missing > 0 then
+			ts.install(missing)
+		end
 
-				---- If you need to change the installation directory of the parsers (see -> Advanced Setup)
-				-- parser_install_dir = "/some/path/to/store/parsers", -- Remember to run vim.opt.runtimepath:append("/some/path/to/store/parsers")!
-
-				highlight = {
-					enable = true,
-
-					-- NOTE: these are the names of the parsers and not the filetype. (for example if you want to
-					-- disable highlighting for the `tex` filetype, you need to include `latex` in this list as this is
-					-- the name of the parser)
-					-- list of language that will be disabled
-					disable = { "c", "rust" },
-					-- Or use a function for more flexibility, e.g. to disable slow treesitter highlight for large files
-					disable = function(lang, buf)
-						local max_filesize = 100 * 1024 -- 100 KB
-						local ok, stats = pcall(vim.loop.fs_stat, vim.api.nvim_buf_get_name(buf))
-						if ok and stats and stats.size > max_filesize then
-							return true
-						end
-					end,
-
-					-- Setting this to true will run `:h syntax` and tree-sitter at the same time.
-					-- Set this to `true` if you depend on 'syntax' being enabled (like for indentation).
-					-- Using this option may slow down your editor, and you may see some duplicate highlights.
-					-- Instead of true it can also be a list of languages
-					additional_vim_regex_highlighting = false,
-				},
-			}
-		end,
-	}
+		-- highlight + indent, per buffer
+		vim.api.nvim_create_autocmd("FileType", {
+			callback = function(args)
+				local lang = vim.treesitter.language.get_lang(vim.bo[args.buf].filetype)
+				if not lang or not vim.tbl_contains(ts.get_installed(), lang) then
+					return
+				end
+				pcall(vim.treesitter.start, args.buf)
+				vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+			end,
+		})
+	end,
 }

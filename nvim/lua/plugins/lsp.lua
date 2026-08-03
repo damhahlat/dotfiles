@@ -1,42 +1,62 @@
+local servers = { "clangd", "pyright", "ruff", "lua_ls", "bashls", "yamlls", "ols" }
+
 return {
-	{
-		'neovim/nvim-lspconfig',
+  {
+    "neovim/nvim-lspconfig",
+    event = { "BufReadPre", "BufNewFile" },
+    dependencies = {
+      { "mason-org/mason.nvim", opts = { ui = { border = "rounded" } } },
+      {
+        "mason-org/mason-lspconfig.nvim",
+        opts = { ensure_installed = servers },
+      },
+      { "folke/lazydev.nvim", ft = "lua", opts = {
+          library = { { path = "${3rd}/luv/library", words = { "vim%.uv" } } } } },
+    },
+    config = function()
+      vim.diagnostic.config({
+        severity_sort = true,
+        virtual_text = { spacing = 2, prefix = "●" },
+        float = { border = "rounded", source = "if_many" },
+        signs = { text = {
+          [vim.diagnostic.severity.ERROR] = "E",
+          [vim.diagnostic.severity.WARN]  = "W",
+          [vim.diagnostic.severity.INFO]  = "I",
+          [vim.diagnostic.severity.HINT]  = "H",
+        } },
+      })
 
-		dependencies = {
-			"williamboman/mason.nvim",
-			"williamboman/mason-lspconfig.nvim",
-			"VonHeikemen/lsp-zero.nvim",
-			'hrsh7th/cmp-nvim-lsp',
-			'hrsh7th/nvim-cmp',
-			config = function()
-				require("mason").setup()
-			end,
-		},
+      -- Buffer-local maps, only once a server actually attaches
+      vim.api.nvim_create_autocmd("LspAttach", {
+        group = vim.api.nvim_create_augroup("tt_lsp_attach", { clear = true }),
+        callback = function(ev)
+          local function m(k, fn, d) vim.keymap.set("n", k, fn, { buffer = ev.buf, desc = "LSP: " .. d }) end
+          m("gd", vim.lsp.buf.definition,      "definition")
+          m("gr", vim.lsp.buf.references,      "references")
+          m("gI", vim.lsp.buf.implementation,  "implementation")
+          m("K",  vim.lsp.buf.hover,           "hover")
+          m("<leader>cr", vim.lsp.buf.rename,  "rename")
+          m("<leader>ca", vim.lsp.buf.code_action, "code action")
 
-		config = function()
-			-- here you can setup the language servers
-			local lsp_zero = require('lsp-zero')
+          local client = vim.lsp.get_client_by_id(ev.data.client_id)
+          if client and client:supports_method("textDocument/inlayHint") then
+            vim.lsp.inlay_hint.enable(true, { bufnr = ev.buf })
+          end
+        end,
+      })
 
-			lsp_zero.on_attach(function(client, bufnr)
-				-- see :help lsp-zero-keybindings
-				-- to learn the available actions
-				lsp_zero.default_keymaps({buffer = bufnr})
-			end)
+      vim.lsp.enable(servers)
+    end,
+  },
 
-			-- to learn how to use mason.nvim
-			-- read this: https://github.com/VonHeikemen/lsp-zero.nvim/blob/v3.x/doc/md/guides/integrate-with-mason-nvim.md
-			require('mason').setup({})
-			require('mason-lspconfig').setup({
-				ensure_installed = {
-					"lua_ls",
-					"pyright",
-				},
-				handlers = {
-					function(server_name)
-						require('lspconfig')[server_name].setup({})
-					end,
-				},
-			})
-		end,
-	}
+  {
+    "saghen/blink.cmp",
+    version = "*",                 -- uses a prebuilt binary, no Rust toolchain needed
+    event = "InsertEnter",
+    opts = {
+      keymap = { preset = "default" },
+      sources = { default = { "lsp", "path", "snippets", "buffer" } },
+      signature = { enabled = true },
+    },
+  },
 }
