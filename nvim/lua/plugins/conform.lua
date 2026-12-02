@@ -1,5 +1,6 @@
 return {
   "stevearc/conform.nvim",
+  cmd = "ConformInfo",
   keys = {
     {
       "<leader>cf",
